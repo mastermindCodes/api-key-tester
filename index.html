@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>API Key Tester</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Oxygen,Ubuntu,sans-serif;background:#0d1117;color:#c9d1d9;min-height:100vh;padding:20px}
+.container{max-width:960px;margin:0 auto}
+h1{font-size:1.5rem;margin-bottom:4px;color:#58a6ff}
+.subtitle{color:#8b949e;font-size:.85rem;margin-bottom:20px}
+textarea{width:100%;min-height:220px;background:#161b22;border:1px solid #30363d;border-radius:6px;color:#c9d1d9;padding:12px;font-family:monospace;font-size:13px;line-height:1.5;resize:vertical;outline:none;transition:border-color .2s}
+textarea:focus{border-color:#58a6ff}
+.controls{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 18px;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;transition:background .2s,opacity .2s}
+.btn-primary{background:#238636;color:#fff}.btn-primary:hover{background:#2ea043}.btn-primary:disabled{opacity:.5;cursor:not-allowed}
+.btn-secondary{background:#21262d;color:#c9d1d9;border:1px solid #30363d}.btn-secondary:hover{background:#30363d}
+.btn-blue{background:#1f6feb;color:#fff}.btn-blue:hover{background:#388bfd}
+.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
+.badge-valid{background:rgba(35,134,54,.3);color:#3fb950}
+.badge-invalid{background:rgba(218,54,51,.3);color:#f85149}
+.badge-quota{background:rgba(210,153,34,.3);color:#d29922}
+.badge-testing{background:rgba(88,166,255,.3);color:#58a6ff}
+.status-bar{display:none;margin:12px 0;padding:10px 14px;border-radius:6px;font-size:13px}
+.status-bar.active{display:block}
+.status-bar.info{background:#0d419d;border:1px solid #1f6feb;color:#79c0ff}
+.status-bar.error{background:#8b1a1a;border:1px solid #da3633;color:#f85149}
+.status-bar.success{background:#1a3a1a;border:1px solid #238636;color:#3fb950}
+.results-table{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
+.results-table th{background:#161b22;padding:8px 10px;text-align:left;font-weight:600;color:#8b949e;border-bottom:1px solid #30363d;position:sticky;top:0}
+.results-table td{padding:8px 10px;border-bottom:1px solid #21262d;vertical-align:middle}
+.results-table tr:hover td{background:#161b22}
+.key-masked{font-family:monospace;font-size:12px;color:#e6edf3}
+.services-tag{display:inline-block;padding:1px 6px;margin:1px 2px;border-radius:4px;font-size:10px;font-weight:500;background:#21262d;color:#8b949e;border:1px solid #30363d}.services-tag-confirmed{background:rgba(35,134,54,.3);color:#3fb950;border-color:#238636}
+.result-count{margin-top:8px;font-size:13px;color:#8b949e}
+.result-count strong{color:#c9d1d9}
+.copy-btn{background:transparent;border:1px solid #30363d;color:#8b949e;padding:2px 8px;border-radius:4px;font-size:11px;cursor:pointer;transition:background .2s}
+.copy-btn:hover{background:#30363d;color:#c9d1d9}
+.footer{margin-top:40px;padding-top:16px;border-top:1px solid #21262d;font-size:12px;color:#8b949e;text-align:center}
+.footer a{color:#58a6ff;text-decoration:none}
+.loader{display:inline-block;width:14px;height:14px;border:2px solid #8b949e;border-top-color:#58a6ff;border-radius:50%;animation:spin .6s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+.progress-bar{height:3px;background:#21262d;border-radius:2px;margin:8px 0;overflow:hidden;display:none}
+.progress-bar.active{display:block}
+.progress-fill{height:100%;background:linear-gradient(90deg,#238636,#2ea043);border-radius:2px;transition:width .3s;width:0%}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>&#x1F511; API Key Tester</h1>
+<p class="subtitle">Paste any blob — keys are extracted, matched to correct services only, and tested in parallel against real auth endpoints.</p>
+
+<textarea id="inputText" placeholder="Paste text containing API keys here...&#10;&#10;e.g. sk-xxxxxxxx, AIzaSyXXXXX, hf_XXXXX, etc."></textarea>
+
+<div class="controls">
+<button class="btn btn-primary" id="testBtn">&#x25B6;&#xFE0F; Test All Keys</button>
+<button class="btn btn-secondary" id="clearBtn">&#x1F5D1;&#xFE0F; Clear</button>
+<button class="btn btn-secondary" id="sampleBtn">&#x1F4CB; Sample</button>
+<span style="flex:1"></span>
+<button class="btn btn-blue" id="copyValidBtn" style="display:none">&#x1F4CB; Copy Valid Keys</button>
+</div>
+
+<div class="progress-bar" id="progressBar"><div class="progress-fill" id="progressFill"></div></div>
+<div class="status-bar" id="statusBar"></div>
+<div id="resultsContainer" style="display:none">
+<div class="result-count" id="resultCount"></div>
+<div style="overflow-x:auto">
+<table class="results-table" id="resultsTable">
+<thead><tr><th style="width:38%">Key (masked)</th><th style="width:28%">Service(s)</th><th style="width:16%">Status</th><th style="width:18%">Action</th></tr></thead>
+<tbody id="resultsBody"></tbody>
+</table>
+</div>
+</div>
+<div class="footer">
+Built with &#x2764;&#xFE0F; &middot; <a href="#" onclick="return false">GitHub</a>
+</div>
+</div>
+
+<script>
+// ── Service definitions ───
+// specific:true = unique prefix → key ONLY tests against this service
+// specific:false = catch-all pattern → tested only when no specific service matches
+// All test() functions target auth-requiring endpoints (no public endpoints)
+var SERVICES = [
+  {name:'OpenAI',     specific:true,  p:/^sk-[A-Za-z0-9]{20,}(?:T3BlbkFJ[A-Za-z0-9]{,40})?$/,  test:async function(k){try{var r=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'DeepSeek',   specific:true,  p:/^sk-[A-Za-z0-9]{20,}$/,                                test:async function(k){try{var r=await fetch('https://api.deepseek.com/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Anthropic',  specific:true,  p:/^sk-ant-api03-[A-Za-z0-9\-]{32,96}$/,                  test:async function(k){try{var r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':k,'anthropic-version':'2023-06-01','content-type':'application/json'},body:'{"model":"claude-3-haiku-20240307","max_tokens":1,"messages":[{"role":"user","content":"hi"}]}'});return r.status===200?'v':[401].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Google/Gemini',specific:true,p:/^AIzaSy[A-Za-z0-9\-_]{33}$/,                           test:async function(k){try{var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?key='+k);return r.status===200?'v':[400,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Groq',       specific:true,  p:/^gsk_[A-Za-z0-9]{40,}$/,                               test:async function(k){try{var r=await fetch('https://api.groq.com/openai/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'HuggingFace',specific:true,  p:/^hf_[A-Za-z0-9]{20,}$/,                                test:async function(k){try{var r=await fetch('https://huggingface.co/api/whoami-v2',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Replicate',  specific:true,  p:/^r8_[A-Za-z0-9]{20,}$/,                                test:async function(k){try{var r=await fetch('https://api.replicate.com/v1/predictions',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'OpenRouter', specific:true,  p:/^sk-or-v1-[A-Za-z0-9]{32,}$/,                          test:async function(k){try{var r=await fetch('https://openrouter.ai/api/v1/auth/key',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Perplexity', specific:true,  p:/^pplx-[A-Za-z0-9\-_]{30,}$/,                           test:async function(k){try{var r=await fetch('https://api.perplexity.ai/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+k,'content-type':'application/json'},body:'{"model":"sonar-pro","max_tokens":1,"messages":[{"role":"user","content":"hi"}]}'});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Mapbox',     specific:true,  p:/^pk\.[A-Za-z0-9]{60,}\.[A-Za-z0-9]{20,}$/,             test:async function(k){try{var r=await fetch('https://api.mapbox.com/tokens/v2?access_token='+k);return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Stripe',     specific:true,  p:/^sk_live_[A-Za-z0-9]{20,}$/,                           test:async function(k){try{var r=await fetch('https://api.stripe.com/v1/charges',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Slack',      specific:true,  p:/^xox[abp]-[A-Za-z0-9\-]{10,80}$/,                      test:async function(k){try{var r=await fetch('https://slack.com/api/auth.test',{headers:{Authorization:'Bearer '+k}});var j=await r.json();return j.ok===true?'v':'i'}catch(e){return'e'}}},
+  {name:'GitHub',     specific:true,  p:/^gh[ps]_[A-Za-z0-9]{30,}$/,                            test:async function(k){try{var r=await fetch('https://api.github.com/user',{headers:{Authorization:'Bearer '+k,'User-Agent':'api-key-tester'}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'GitLab',     specific:true,  p:/^glpat-[A-Za-z0-9\-_]{20,}$/,                          test:async function(k){try{var r=await fetch('https://gitlab.com/api/v4/user',{headers:{'PRIVATE-TOKEN':k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'DigitalOcean',specific:true, p:/^dop_v1_[A-Za-z0-9]{40,}$/,                           test:async function(k){try{var r=await fetch('https://api.digitalocean.com/v2/account',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Twilio',     specific:true,  p:/^SK[A-Za-z0-9]{32}$/,                                 test:async function(k){try{var r=await fetch('https://api.twilio.com/2010-04-01/Accounts.json',{headers:{Authorization:'Basic '+btoa(k+':')}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'SendGrid',   specific:true,  p:/^SG\.[A-Za-z0-9\-_]{20,}\.[A-Za-z0-9\-_]{20,}$/,      test:async function(k){try{var r=await fetch('https://api.sendgrid.com/v3/scopes',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Telegram',   specific:true,  p:/^[0-9]{8,10}:[A-Za-z0-9\-_]{35,}$/,                   test:async function(k){try{var r=await fetch('https://api.telegram.org/bot'+k+'/getMe');return r.status===200?'v':[401].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Mistral',    specific:true,  p:/^[A-Za-z0-9]{32,}$/,                                   test:async function(k){try{var r=await fetch('https://api.mistral.ai/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Cohere',     specific:true,  p:/^[A-Za-z0-9]{40}$/,                                    test:async function(k){try{var r=await fetch('https://api.cohere.ai/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Together AI',specific:true,  p:/^[A-Za-z0-9]{32,}$/,                                   test:async function(k){try{var r=await fetch('https://api.together.xyz/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'ElevenLabs', specific:true,  p:/^[A-Za-z0-9]{32,}$/,                                   test:async function(k){try{var r=await fetch('https://api.elevenlabs.io/v1/models',{headers:{'xi-api-key':k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'Azure',      specific:false, p:/^[A-Za-z0-9]{32,}$/,                                   test:async function(k){try{var r=await fetch('https://management.azure.com/subscriptions?api-version=2020-01-01',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}}
+];
+// Azure is specific:false (last resort catch-all)
+// Mistral/Cohere/Together/ElevenLabs marked specific:true because they have
+// unique validation endpoints — they only match when no other specific service matched the key's prefix
+
+var SAMPLE_KEYS = '# FAKE KEYS — none will validate\nsk-proj-fakeOpenAIKeyForDemo12345678901234567890123456\nsk-ant-api03-fakeAnthropicKeyForDemo32charxxx901234567890123456\nAIzaSyFakeGoogleGeminiKeyForDemoPurposesOnly1234567\nhf_fakeHuggingFaceKeyForDemoPurposes123456\ngsk_fakeGroqKeyForDemoPurposesOnly12345678901234567890\nr8_fakeReplicateKeyForDemo78901234567890\nsk-or-v1-fakeOpenRouterKeyForDemoPurposesOnly1234567890\npplx-fake-perplexity-key-for-demo-12345678\nghp_fakeGitHubTokenForDemoPurposesOnly12345678901\nxoxb-fake-slack-bot-token-1234567890123456';
+
+function maskKey(k){return k.length<=8?k:k.slice(0,6)+'\u2022'.repeat(8)+k.slice(-4)}
+function escapeHtml(s){var d=document.createElement('div');d.appendChild(document.createTextNode(s));return d.innerHTML}
+function q(s){return"'"+escapeHtml(s).replace(/'/g,"\\'")+"'"}
+function copyKey(k){
+  if(navigator.clipboard){navigator.clipboard.writeText(k).catch(function(){fc(k);})}else{fc(k)}
+}
+function fc(k){var ta=document.createElement('textarea');ta.value=k;ta.style.position='fixed';ta.style.left='-9999px';document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta)}
+
+function extractKeys(text){
+  var map={};
+  for(var si=0;si<SERVICES.length;si++){
+    var svc=SERVICES[si];
+    var re=new RegExp(svc.p.source,'gm');
+    var m;
+    while((m=re.exec(text))!==null){
+      var k=m[0];
+      if(!map[k]) map[k]={key:k,services:[]};
+      if(map[k].services.indexOf(svc.name)===-1) map[k].services.push(svc.name);
+    }
+  }
+  return Object.values(map);
+}
+
+function getSvcsToTest(key){
+  var specific=[], generic=[];
+  for(var si=0;si<SERVICES.length;si++){
+    var svc=SERVICES[si];
+    if(new RegExp(svc.p.source).test(key)){
+      if(svc.specific) specific.push(svc);
+      else generic.push(svc);
+    }
+  }
+  if(specific.length>0) return specific;
+  return generic;
+}
+
+async function runTest(){
+  var text=document.getElementById('inputText').value.trim();
+  if(!text) return setStatus('Paste some text containing API keys first.','info');
+
+  document.getElementById('resultsContainer').style.display='block';
+  document.getElementById('resultsBody').innerHTML='';
+  document.getElementById('copyValidBtn').style.display='none';
+  var pb=document.getElementById('progressBar');
+  pb.classList.add('active');
+  document.getElementById('progressFill').style.width='0%';
+  setStatus('Extracting candidate keys...','info');
+
+  var entries=extractKeys(text);
+  if(!entries.length){
+    setStatus('No API keys found.','error');
+    pb.classList.remove('active');
+    return;
+  }
+
+  var tasks=[];
+  for(var ei=0;ei<entries.length;ei++){
+    var svcs=getSvcsToTest(entries[ei].key);
+    for(var si=0;si<svcs.length;si++){
+      tasks.push({key:entries[ei].key, service:svcs[si]});
+    }
+  }
+
+  var tbody=document.getElementById('resultsBody');
+  var rowMap={};
+  for(var ei=0;ei<entries.length;ei++){
+    var e=entries[ei];
+    var testSvcs=getSvcsToTest(e.key);
+    var names=testSvcs.map(function(s){return s.name;});
+    if(!names.length) names=e.services;
+    var tr=document.createElement('tr');
+    tr.dataset.key=e.key;
+    tr.innerHTML='<td><span class="key-masked">'+escapeHtml(maskKey(e.key))+'</span></td>'
+      +'<td>'+names.map(function(s){return '<span class="services-tag">'+escapeHtml(s)+'</span>';}).join(' ')+'</td>'
+      +'<td><span class="badge badge-testing"><span class="loader"></span>queued</span></td>'
+      +'<td><button class="copy-btn" onclick="copyKey('+q(e.key)+')">\uD83D\uDCCB Copy</button></td>';
+    tbody.appendChild(tr);
+    rowMap[e.key]=tr;
+  }
+
+  var total=tasks.length;
+  setStatus('Found '+entries.length+' key(s), '+total+' test(s)','info');
+
+  var keyResults={};
+  for(var ei=0;ei<entries.length;ei++) keyResults[entries[ei].key]={validSvcs:[], quotaSvcs:[]};
+
+  var done=0;
+
+  // ── PARALLEL execution — all at once ──
+  var promises=[];
+  for(var ti=0;ti<tasks.length;ti++){
+    (function(t){
+      promises.push(
+        (async function(){
+          var result;
+          try{result=await t.service.test(t.key);}catch(e){result='e';}
+          done++;
+          document.getElementById('progressFill').style.width=(done/total*100)+'%';
+          var kr=keyResults[t.key];
+          if(result==='v'){if(kr.validSvcs.indexOf(t.service.name)===-1)kr.validSvcs.push(t.service.name);}
+          else if(result==='q'){if(kr.quotaSvcs.indexOf(t.service.name)===-1)kr.quotaSvcs.push(t.service.name);}
+        })()
+      );
+    })(tasks[ti]);
+  }
+  await Promise.all(promises);
+
+  // Final render
+  var validCount=0,quotaCount=0,invalidCount=0,validKeysList=[];
+  tbody.innerHTML='';
+  for(var ei=0;ei<entries.length;ei++){
+    var e=entries[ei],kr=keyResults[e.key];
+    var allNames=getSvcsToTest(e.key).map(function(s){return s.name;});
+    if(!allNames.length) allNames=e.services;
+    var bc,lb;
+    // Determine which services to display — only confirmed valid ones when valid
+    var displayNames;
+    if(kr.validSvcs.length>0){
+      displayNames=kr.validSvcs;
+      bc='badge-valid';lb='\u2705 Valid';validCount++;validKeysList.push(e.key);
+    }else if(kr.quotaSvcs.length>0){
+      displayNames=allNames;
+      bc='badge-quota';lb='\u26A0\uFE0F Quota';quotaCount++;
+    }else{
+      invalidCount++;
+      continue; // skip invalid rows — hidden from results
+    }
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td><span class="key-masked">'+escapeHtml(maskKey(e.key))+'</span></td>'
+      +'<td>'+displayNames.map(function(s){var cls='services-tag';if(kr.validSvcs.indexOf(s)>-1)cls+=' services-tag-confirmed';return '<span class="'+cls+'">'+escapeHtml(s)+'</span>';}).join(' ')+'</td>'
+      +'<td><span class="badge '+bc+'">'+lb+'</span></td>'
+      +'<td><button class="copy-btn" onclick="copyKey('+q(e.key)+')">\uD83D\uDCCB Copy</button></td>';
+    tbody.appendChild(tr);
+  }
+
+  window._validKeys=validKeysList;
+  var summary='<strong>Total:</strong> '+entries.length+' key(s) &middot; '
+    +'<span style="color:#3fb950">\u2705 '+validCount+' valid</span> &middot; '
+    +'<span style="color:#d29922">\u26A0\uFE0F '+quotaCount+' quota</span>';
+  if(invalidCount>0) summary+=' &middot; <span style="color:#8b949e">\u274C '+invalidCount+' invalid <span style="font-size:11px;opacity:.7">(hidden)</span></span>';
+  document.getElementById('resultCount').innerHTML=summary;
+  // If nothing shown, display a notice
+  if(validCount+quotaCount===0){
+    tbody.innerHTML='<tr><td colspan="4" style="text-align:center;padding:20px;color:#8b949e;font-size:14px">All '+invalidCount+' keys were invalid — nothing to show.</td></tr>';
+  }
+  if(validCount>0){
+    var cvBtn=document.getElementById('copyValidBtn');
+    cvBtn.style.display='inline-flex';
+    cvBtn.onclick=function(){navigator.clipboard.writeText(window._validKeys.join('\n'));};
+  }
+  setStatus('All '+total+' tests completed.','success');
+  pb.classList.remove('active');
+}
+
+function setStatus(msg,type){var el=document.getElementById('statusBar');el.textContent=msg;el.className='status-bar active '+type;}
+function clearAll(){document.getElementById('inputText').value='';document.getElementById('resultsContainer').style.display='none';document.getElementById('statusBar').className='status-bar';document.getElementById('progressBar').classList.remove('active');document.getElementById('copyValidBtn').style.display='none';}
+function pasteSample(){document.getElementById('inputText').value=SAMPLE_KEYS;document.getElementById('resultsContainer').style.display='none';document.getElementById('statusBar').className='status-bar';document.getElementById('progressBar').classList.remove('active');}
+
+document.addEventListener('DOMContentLoaded',function(){
+  document.getElementById('testBtn').addEventListener('click',runTest);
+  document.getElementById('clearBtn').addEventListener('click',clearAll);
+  document.getElementById('sampleBtn').addEventListener('click',pasteSample);
+});
+</script>
+</body>
+</html>
