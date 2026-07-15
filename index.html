@@ -125,7 +125,10 @@ function extractKeys(text){
   var map={};
   for(var si=0;si<SERVICES.length;si++){
     var svc=SERVICES[si];
-    var re=new RegExp(svc.p.source,'gm');
+    // Bolt: Cache global regex per service to prevent expensive recompilation in loop
+    svc.pGlobal=svc.pGlobal||new RegExp(svc.p.source,'gm');
+    svc.pGlobal.lastIndex=0;
+    var re=svc.pGlobal;
     var m;
     while((m=re.exec(text))!==null){
       var k=m[0];
@@ -140,7 +143,8 @@ function getSvcsToTest(key){
   var specific=[], generic=[];
   for(var si=0;si<SERVICES.length;si++){
     var svc=SERVICES[si];
-    if(new RegExp(svc.p.source).test(key)){
+    // Bolt: Use existing RegExp object directly instead of recompiling
+    if(svc.p.test(key)){
       if(svc.specific) specific.push(svc);
       else generic.push(svc);
     }
@@ -171,6 +175,7 @@ async function runTest(){
   var tasks=[];
   for(var ei=0;ei<entries.length;ei++){
     var svcs=getSvcsToTest(entries[ei].key);
+    entries[ei].testSvcs=svcs; // Bolt: Cache lookup result to avoid redundant calculations later
     for(var si=0;si<svcs.length;si++){
       tasks.push({key:entries[ei].key, service:svcs[si]});
     }
@@ -178,9 +183,11 @@ async function runTest(){
 
   var tbody=document.getElementById('resultsBody');
   var rowMap={};
+  // Bolt: Use DocumentFragment to batch DOM insertions and prevent reflows
+  var frag1=document.createDocumentFragment();
   for(var ei=0;ei<entries.length;ei++){
     var e=entries[ei];
-    var testSvcs=getSvcsToTest(e.key);
+    var testSvcs=e.testSvcs;
     var names=testSvcs.map(function(s){return s.name;});
     if(!names.length) names=e.services;
     var tr=document.createElement('tr');
@@ -189,9 +196,10 @@ async function runTest(){
       +'<td>'+names.map(function(s){return '<span class="services-tag">'+escapeHtml(s)+'</span>';}).join(' ')+'</td>'
       +'<td><span class="badge badge-testing"><span class="loader"></span>queued</span></td>'
       +'<td><button class="copy-btn" onclick="copyKey('+q(e.key)+')">\uD83D\uDCCB Copy</button></td>';
-    tbody.appendChild(tr);
+    frag1.appendChild(tr);
     rowMap[e.key]=tr;
   }
+  tbody.appendChild(frag1);
 
   var total=tasks.length;
   setStatus('Found '+entries.length+' key(s), '+total+' test(s)','info');
@@ -200,6 +208,8 @@ async function runTest(){
   for(var ei=0;ei<entries.length;ei++) keyResults[entries[ei].key]={validSvcs:[], quotaSvcs:[]};
 
   var done=0;
+
+  var progressFillEl=document.getElementById('progressFill');
 
   // ── PARALLEL execution — all at once ──
   var promises=[];
@@ -210,7 +220,7 @@ async function runTest(){
           var result;
           try{result=await t.service.test(t.key);}catch(e){result='e';}
           done++;
-          document.getElementById('progressFill').style.width=(done/total*100)+'%';
+          progressFillEl.style.width=(done/total*100)+'%';
           var kr=keyResults[t.key];
           if(result==='v'){if(kr.validSvcs.indexOf(t.service.name)===-1)kr.validSvcs.push(t.service.name);}
           else if(result==='q'){if(kr.quotaSvcs.indexOf(t.service.name)===-1)kr.quotaSvcs.push(t.service.name);}
@@ -223,9 +233,11 @@ async function runTest(){
   // Final render
   var validCount=0,quotaCount=0,invalidCount=0,validKeysList=[];
   tbody.innerHTML='';
+  // Bolt: Use DocumentFragment for final render
+  var frag2=document.createDocumentFragment();
   for(var ei=0;ei<entries.length;ei++){
     var e=entries[ei],kr=keyResults[e.key];
-    var allNames=getSvcsToTest(e.key).map(function(s){return s.name;});
+    var allNames=e.testSvcs.map(function(s){return s.name;});
     if(!allNames.length) allNames=e.services;
     var bc,lb;
     // Determine which services to display — only confirmed valid ones when valid
@@ -245,8 +257,9 @@ async function runTest(){
       +'<td>'+displayNames.map(function(s){var cls='services-tag';if(kr.validSvcs.indexOf(s)>-1)cls+=' services-tag-confirmed';return '<span class="'+cls+'">'+escapeHtml(s)+'</span>';}).join(' ')+'</td>'
       +'<td><span class="badge '+bc+'">'+lb+'</span></td>'
       +'<td><button class="copy-btn" onclick="copyKey('+q(e.key)+')">\uD83D\uDCCB Copy</button></td>';
-    tbody.appendChild(tr);
+    frag2.appendChild(tr);
   }
+  tbody.appendChild(frag2);
 
   window._validKeys=validKeysList;
   var summary='<strong>Total:</strong> '+entries.length+' key(s) &middot; '
