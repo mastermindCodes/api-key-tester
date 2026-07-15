@@ -125,7 +125,9 @@ function extractKeys(text){
   var map={};
   for(var si=0;si<SERVICES.length;si++){
     var svc=SERVICES[si];
-    var re=new RegExp(svc.p.source,'gm');
+    if (!svc.re) svc.re = new RegExp(svc.p.source, 'gm');
+    var re = svc.re;
+    re.lastIndex = 0;
     var m;
     while((m=re.exec(text))!==null){
       var k=m[0];
