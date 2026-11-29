@@ -73,7 +73,7 @@ textarea:focus{border-color:#58a6ff}
 </div>
 </div>
 <div class="footer">
-Built with &#x2764;&#xFE0F; &middot; <a href="#" onclick="return false">GitHub</a>
+Built with &#x2764;&#xFE0F; &middot; <a href="https://github.com/mastermindCodes/api-key-tester" target="_blank" rel="noopener noreferrer">GitHub</a>
 </div>
 </div>
 
@@ -83,7 +83,7 @@ Built with &#x2764;&#xFE0F; &middot; <a href="#" onclick="return false">GitHub</
 // specific:false = catch-all pattern → tested only when no specific service matches
 // All test() functions target auth-requiring endpoints (no public endpoints)
 var SERVICES = [
-  {name:'OpenAI',     specific:true,  p:/^sk-[A-Za-z0-9]{20,}(?:T3BlbkFJ[A-Za-z0-9]{,40})?$/,  test:async function(k){try{var r=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
+  {name:'OpenAI',     specific:true,  p:/^sk-(?!ant-|or-v1-)[A-Za-z0-9\-_]{20,}(?:T3BlbkFJ[A-Za-z0-9]{0,40})?$/,  test:async function(k){try{var r=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
   {name:'DeepSeek',   specific:true,  p:/^sk-[A-Za-z0-9]{20,}$/,                                test:async function(k){try{var r=await fetch('https://api.deepseek.com/v1/models',{headers:{Authorization:'Bearer '+k}});return r.status===200?'v':[401,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
   {name:'Anthropic',  specific:true,  p:/^sk-ant-api03-[A-Za-z0-9\-]{32,96}$/,                  test:async function(k){try{var r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'x-api-key':k,'anthropic-version':'2023-06-01','content-type':'application/json'},body:'{"model":"claude-3-haiku-20240307","max_tokens":1,"messages":[{"role":"user","content":"hi"}]}'});return r.status===200?'v':[401].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
   {name:'Google/Gemini',specific:true,p:/^AIzaSy[A-Za-z0-9\-_]{33}$/,                           test:async function(k){try{var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models?key='+k);return r.status===200?'v':[400,403].includes(r.status)?'i':r.status===429?'q':'u'}catch(e){return'e'}}},
@@ -125,7 +125,8 @@ function extractKeys(text){
   var map={};
   for(var si=0;si<SERVICES.length;si++){
     var svc=SERVICES[si];
-    var re=new RegExp(svc.p.source,'gm');
+    var body=svc.p.source.replace(/^\^/,'').replace(/\$$/,'');
+    var re=new RegExp('(?<![A-Za-z0-9\\-_])(?:'+body+')(?![A-Za-z0-9\\-_])','g');
     var m;
     while((m=re.exec(text))!==null){
       var k=m[0];
@@ -210,7 +211,7 @@ async function runTest(){
           var result;
           try{result=await t.service.test(t.key);}catch(e){result='e';}
           done++;
-          document.getElementById('progressFill').style.width=(done/total*100)+'%';
+          if(total>0) document.getElementById('progressFill').style.width=(done/total*100)+'%';
           var kr=keyResults[t.key];
           if(result==='v'){if(kr.validSvcs.indexOf(t.service.name)===-1)kr.validSvcs.push(t.service.name);}
           else if(result==='q'){if(kr.quotaSvcs.indexOf(t.service.name)===-1)kr.quotaSvcs.push(t.service.name);}
@@ -261,7 +262,7 @@ async function runTest(){
   if(validCount>0){
     var cvBtn=document.getElementById('copyValidBtn');
     cvBtn.style.display='inline-flex';
-    cvBtn.onclick=function(){navigator.clipboard.writeText(window._validKeys.join('\n'));};
+    cvBtn.onclick=function(){copyKey(window._validKeys.join('\n'));};
   }
   setStatus('All '+total+' tests completed.','success');
   pb.classList.remove('active');
